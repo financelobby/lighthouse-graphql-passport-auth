@@ -44,16 +44,21 @@ class BaseAuthResolver
             'HTTP_Accept' => 'application/json',
         ]);
         $response = app()->handle($request);
-        $decodedResponse = json_decode($response->getContent(), true);
+        $decodedResponse = json_decode($response->getContent(), true) ?? [];
         if ($response->getStatusCode() != 200) {
+            // league/oauth2-server 9 (Passport 13) returns the human-readable
+            // reason under `error_description`; older versions used `message`.
+            // Support both so a failed login yields a clean auth error instead
+            // of "Undefined array key message".
+            $message = $decodedResponse['error_description'] ?? $decodedResponse['message'] ?? '';
             if (
-                $decodedResponse['message'] === 'The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.'
-                || $decodedResponse['message'] === 'The user credentials were incorrect.'
+                $message === 'The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.'
+                || $message === 'The user credentials were incorrect.'
             ) {
                 throw new AuthenticationException(__('Authentication exception'), __('Incorrect username or password'));
             }
 
-            throw new AuthenticationException(__($decodedResponse['error'] ?? ''), __($decodedResponse['message']));
+            throw new AuthenticationException(__($decodedResponse['error'] ?? ''), __($message));
         }
 
         return $decodedResponse;
